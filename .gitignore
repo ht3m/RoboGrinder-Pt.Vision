@@ -1,0 +1,28 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+captures/
+results/
+# Local camera inventory / experiment reports
+reports/*.json
+# External model artifacts and large experimental arrays
+models/
+checkpoints/
+AiModels/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.npz
+*.npy
+*.ply
+*.pcd
+*.mraw
+.pytest_cache/
+.venv/
+venv/
+*.log
+.git.bootstrap/

@@ -1,0 +1,40 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "离线算法平台",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/lab_app.py",
+            "args": ["--sam2-dir", "${workspaceFolder}/../AiModels/sam2"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "相机采集",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/camera_app.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "相机参数管理",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/parameter_app.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "离线单元测试",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "unittest",
+            "args": ["discover", "-s", "tests", "-v"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        }
+    ]
+}
