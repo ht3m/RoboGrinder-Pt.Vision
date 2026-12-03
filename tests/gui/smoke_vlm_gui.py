@@ -34,7 +34,9 @@ def fake_vlm(_image, prompt, url, model, key, **kwargs):
     assert _image is image and key == "fake-secret"
     if "触发失败" in prompt:
         raise RuntimeError("模拟服务不可用")
-    if '"bbox"' in prompt:
+    if '"quad"' in prompt:
+        text = '{"coordinate_system":"normalized_1000","objects":[{"label":"坡口","quad":[[500,100],[900,500],[500,900],[100,500]]}]}'
+    elif '"bbox"' in prompt:
         content = {"coordinate_system": "normalized_1000", "objects": [
             {"label": "红色盒子", "bbox": [100, 200, 450, 750]},
             {"label": "蓝色盒子", "bbox": [650, 250, 900, 800]}]}
@@ -71,6 +73,7 @@ QMessageBox.information = lambda *_args: QMessageBox.Ok
 original_exec = QApplication.exec
 original_init = QApplication.__init__
 results = tempfile.TemporaryDirectory()
+lab_app.LAB_SETTINGS = Path(results.name) / "settings.ini"
 sys.argv = [sys.argv[0], "--results", results.name, "--max-points", "5000"]
 
 
@@ -161,12 +164,56 @@ def inspected_exec(app):
                 panel.mode.setCurrentIndex(0)
                 panel.prompt.setPlainText("再次描述场景")
                 window._run_vlm()
-            else:
+            elif stage == 7:
                 assert "两个" in panel.response.toPlainText()
+                panel.mode.setCurrentIndex(3)
+                panel.prompt.setPlainText("右侧坡口面")
+                window._run_vlm()
+            elif stage == 8:
+                assert panel.selected_prompt["kind"] == "quad"
+                assert window.aligned_view.polygon == ((160, 24), (288, 120), (160, 216), (32, 120))
+                assert window.aligned_view.polygon_closed and window.aligned_view.tool is None
+                assert len(window.aligned_view.auto_background) == 16
+                assert len(panel.coords) == 8 and all(control.isEnabled() for control in panel.coords)
+                panel.quad_negatives.setChecked(False)
+                assert panel.prompt_parts() == ([], [], (32, 24, 288, 216))
+                panel.quad_negatives.setChecked(True)
+                panel.quad_count.setValue(8)
+                panel.quad_margin.setValue(3)
+                panel.coords[0].setValue(165)
+                assert window.aligned_view.polygon[0] == (165, 24)
+                window._run_sam2()
+            elif stage == 9:
+                assert predictions[-1]["point_labels"].tolist() == [0] * 8
+                assert predictions[-1]["box"].tolist() == [32, 24, 288, 216]
+                assert window.aligned_view.mask is not None
+                window._save_vlm()
+                window._save_current_result()
+                reports = [json.loads(p.read_text(encoding="utf-8")) for p in Path(results.name).rglob("metadata.json")]
+                meta = next(m for m in reports if (m.get("prompt") or {}).get("selected_target", {}).get("kind") == "quad")
+                assert meta["prompt"]["selected_target"]["coordinates"][0] == [165, 24]
+                assert len(meta["prompt"]["quad_sam_prompt"]["generated_negative_points_uv"]) == 8
+                window.grab().save(str(Path(tempfile.gettempdir()) / "camera_vlm_quad_gui_smoke.png"))
+                panel.quad_margin.setValue(5)
+                assert window.sam_result is None
+                panel.coords[0].setValue(999)
+                assert panel.selected_prompt is None and not window.aligned_view.polygon
+                assert panel.quad_hint is None and window.aligned_view.box is None
+                panel._restore_coordinates()
+                assert window.aligned_view.polygon[0] == (160, 24)
+                panel.parse_editor.setPlainText('{"coordinate_system":"pixel","objects":[{"quad":[[0,0],[10,10],[0,10],[10,0]]}]}')
+                panel.parse_reply()
+                assert "解析失败" in panel.info.text() and not window.aligned_view.polygon
+                panel.parse_editor.setPlainText('{"objects":[]}')
+                panel.parse_reply()
+                assert panel.selected_prompt is None and not window.aligned_view.auto_background
+                panel._restore_coordinates()
+                panel.mode.setCurrentIndex(0)
+                assert not window.aligned_view.polygon and panel.selected_prompt is None
                 panel.set_sample(101, 51)
                 assert panel.reply is None and panel.response.toPlainText() == ""
                 assert panel.selected_prompt is None
-                print("VLM GUI smoke passed: text, boxes, point -> SAM, edit, save, failure/retry, sample reset", flush=True)
+                print("VLM GUI smoke passed: text/box/point/quad -> SAM, polygon overlay, negative settings, coordinate edit/restore, save, invalid/empty/reset", flush=True)
                 window.close()
                 app.exit(0)
                 return

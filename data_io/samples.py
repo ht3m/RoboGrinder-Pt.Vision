@@ -36,10 +36,18 @@ class Sample:
     metadata: dict
     calibration: dict
     parameters: dict
+    normals_aligned: np.ndarray | None = None
+    curvature_aligned: np.ndarray | None = None
+    valid_normals_aligned: np.ndarray | None = None
+    robot_context: dict | None = None
 
     @property
     def sample_id(self) -> str:
         return self.path.name
+
+    @property
+    def has_depth(self) -> bool:
+        return True
 
 
 def _image(path: Path) -> np.ndarray:
@@ -85,6 +93,22 @@ def load_sample(path: str | Path) -> Sample:
         with np.load(path / "geometry.npz", allow_pickle=False) as archive:
             arrays = {name: archive[name].copy() for name in (
                 "xyz_depth_mm", "valid_depth", "xyz_aligned_mm", "valid_aligned")}
+            normal_names = ("normals_aligned", "curvature_aligned", "valid_normals_aligned")
+            normals = {name: archive[name].copy() for name in normal_names if name in archive}
+        if normals or "normals_aligned" in metadata.get("capture_extras", []):
+            for name in normal_names:
+                expected_shape = aligned.shape if name == "normals_aligned" else aligned.shape[:2]
+                expected_dtype = np.bool_ if name == "valid_normals_aligned" else np.float32
+                if name not in normals or normals[name].shape != expected_shape or normals[name].dtype != expected_dtype:
+                    raise SampleError(f"Invalid or missing {name} in {path}")
+        if "mraw" in metadata.get("capture_extras", []):
+            mraw = path / "capture.mraw"
+            if not mraw.is_file() or mraw.stat().st_size == 0:
+                raise SampleError(f"Missing or empty MRAW in {path}")
+        robot_context = None
+        if "robot_context" in metadata.get("capture_extras", []) or (path / "robot_context.json").exists():
+            from data_io.robot_context import validate_robot_context
+            robot_context = validate_robot_context(_json(path / "robot_context.json"))
 
         if raw.ndim not in (2, 3) or (raw.ndim == 3 and raw.shape[2] != 3):
             raise SampleError(f"Invalid raw 2D shape in {path}: {raw.shape}")
@@ -113,7 +137,8 @@ def load_sample(path: str | Path) -> Sample:
         return Sample(path, raw, aligned, depth, arrays["xyz_depth_mm"],
                       arrays["valid_depth"], arrays["xyz_aligned_mm"],
                       arrays["valid_aligned"], metadata,
-                      _json(path / "calibration.json"), _json(path / "parameters.json"))
+                      _json(path / "calibration.json"), _json(path / "parameters.json"),
+                      *(normals.get(name) for name in normal_names), robot_context)
     except (OSError, json.JSONDecodeError, KeyError, ValueError, cv2.error) as exc:
         if isinstance(exc, SampleError):
             raise
@@ -131,7 +156,9 @@ def list_samples(root: str | Path) -> list[Path]:
     if not root.is_dir():
         raise SampleError(f"Capture root is not a directory: {root}")
     result = []
-    for path in sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.name):
+    candidates = ([root] if (root / "metadata.json").is_file() else
+                  sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.name))
+    for path in candidates:
         try:
             if (path / "INCOMPLETE").exists() or any(
                 not (path / name).is_file() for name in REQUIRED_FILES
@@ -154,6 +181,8 @@ def masked_aligned_points(sample: Sample, mask: np.ndarray) -> tuple[np.ndarray,
 
     Invalid 3D pixels are excluded. Use IDs to track points after filtering.
     """
+    if not sample.has_depth:
+        raise ValueError("纯 2D 图像没有三维点")
     if not isinstance(mask, np.ndarray) or mask.dtype != np.bool_ or mask.shape != sample.valid_aligned.shape:
         raise ValueError(f"Expected bool aligned mask {sample.valid_aligned.shape}; got "
                          f"{getattr(mask, 'shape', None)}, {getattr(mask, 'dtype', None)}")

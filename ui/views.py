@@ -48,6 +48,17 @@ def display_cloud(sample, max_points: int = 200_000) -> tuple[np.ndarray, np.nda
     return xyz_mm, rgb, ids
 
 
+def normals_rgb(normals: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """Direction RGB: normalized nx/ny/nz mapped from [-1,1] to [0,255]."""
+    if normals.shape != (*valid.shape, 3) or valid.dtype != np.bool_:
+        raise ValueError("Expected normals [H,W,3] and bool validity [H,W]")
+    lengths = np.linalg.norm(normals, axis=-1)
+    good = valid & np.isfinite(normals).all(axis=-1) & np.isfinite(lengths) & (lengths > 0)
+    rgb = np.zeros(normals.shape, np.uint8)
+    rgb[good] = np.clip((normals[good] / lengths[good, None] + 1) * 127.5, 0, 255).astype(np.uint8)
+    return rgb
+
+
 def display_to_pixel(x: float, y: float, widget_size: tuple[int, int],
                      displayed_size: tuple[int, int], image_size: tuple[int, int]):
     """Map a click through a centered, aspect-fitted pixmap to (u,v), or None.

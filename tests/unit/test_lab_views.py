@@ -9,6 +9,14 @@ from ui.views import (blend_mask_rgb, depth_jet_rgb, display_cloud,
 
 
 class LabViewTests(unittest.TestCase):
+    def test_normal_map_directions_invalid_and_no_mutation(self):
+        from ui.views import normals_rgb
+        normals = np.array([[[2, 0, 0], [0, -3, 0], [0, 0, 0], [np.nan, 0, 1]]], np.float32)
+        original = normals.copy()
+        rgb = normals_rgb(normals, np.ones((1, 4), bool))
+        np.testing.assert_array_equal(rgb, [[[255, 127, 127], [127, 0, 127], [0, 0, 0], [0, 0, 0]]])
+        np.testing.assert_array_equal(normals, original)
+
     def test_bgr_and_gray_become_rgb(self):
         bgr = np.array([[[3, 2, 1]]], dtype=np.uint8)
         np.testing.assert_array_equal(display_rgb(bgr), [[[1, 2, 3]]])

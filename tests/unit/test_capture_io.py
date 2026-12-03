@@ -31,6 +31,32 @@ def sample():
 
 
 class SaveTests(unittest.TestCase):
+    def test_mraw_and_normals_roundtrip(self):
+        from data_io.samples import load_sample
+        with TemporaryDirectory() as temp, TemporaryDirectory() as cache:
+            shot = sample()
+            shot.normals_aligned = np.zeros_like(shot.xyz_aligned)
+            shot.normals_aligned[..., 2] = 1
+            shot.curvature_aligned = np.zeros((2, 2), np.float32)
+            shot.mraw_cache = SimpleNamespace(name=cache)
+            shot.metadata["capture_extras"] = ["mraw", "normals_aligned"]
+            (Path(cache) / "capture.mraw").write_bytes(b"mock raw frame A")
+            folder = save_capture(shot, temp)
+            loaded = load_sample(folder)
+            np.testing.assert_array_equal(loaded.normals_aligned, shot.normals_aligned)
+            np.testing.assert_array_equal(loaded.valid_normals_aligned, [[True, False], [False, True]])
+            self.assertEqual((folder / "capture.mraw").read_bytes(), b"mock raw frame A")
+            again = save_capture(shot, temp)
+            self.assertEqual((again / "capture.mraw").read_bytes(), b"mock raw frame A")
+
+    def test_missing_raw_cache_is_incomplete(self):
+        with TemporaryDirectory() as temp:
+            shot = sample()
+            shot.metadata["capture_extras"] = ["mraw"]
+            with self.assertRaisesRegex(ValueError, "MRAW"):
+                save_capture(shot, temp)
+            self.assertTrue((next(Path(temp).iterdir()) / "INCOMPLETE").exists())
+
     def test_roundtrip_and_mask_indices(self):
         with TemporaryDirectory() as temp:
             shot = sample()

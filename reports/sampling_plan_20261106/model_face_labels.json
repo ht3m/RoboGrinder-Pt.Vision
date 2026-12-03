@@ -1,0 +1,12 @@
+{
+  "model_filename": "moxing(1).igs",
+  "model_sha256": "c265cc8aebb652e1eb6ad80c1af78e16b83a1e179fc013722804300c47934a0d",
+  "unit": "mm",
+  "face_id_type": "IGES type 144 directory entry sequence number",
+  "faces": {
+    "top": [207],
+    "bevel": [175, 323, 389, 429],
+    "root": [149, 345, 367, 409],
+    "other": [123, 229, 257, 279, 301]
+  }
+}

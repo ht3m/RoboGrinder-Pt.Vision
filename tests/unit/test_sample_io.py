@@ -93,6 +93,8 @@ class SampleIOTests(unittest.TestCase):
             bad = make_sample(root, "20260922_180003")
             (bad / "INCOMPLETE").touch()
             self.assertEqual(list_samples(root), [earlier, later])
+            self.assertEqual(list_samples(later), [later])
+            self.assertEqual(list_samples(bad), [])
             self.assertEqual(list_samples(root / "absent"), [])
 
 

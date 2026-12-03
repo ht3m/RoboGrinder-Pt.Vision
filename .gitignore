@@ -1,9 +1,11 @@
 .env
 .env.*
 !.env.example
+.lab_settings.ini*
 __pycache__/
 *.pyc
 captures/
+images_2d/
 results/
 # Local camera inventory / experiment reports
 reports/*.json

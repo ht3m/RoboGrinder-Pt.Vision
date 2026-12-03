@@ -1,4 +1,4 @@
-"""OpenAI-compatible VLM text/box/point experiments on aligned BGR captures.
+"""OpenAI-compatible VLM text/box/point/quad experiments on aligned BGR captures.
 
 Parsed prompts use integer (u, v) coordinates in aligned_bgr.
 Credentials are used only in the request header and never stored here.
@@ -16,11 +16,23 @@ from urllib.request import Request, urlopen
 import cv2
 import numpy as np
 from project_paths import ENV_FILE
+from pipelines.polygon_prompt import polygon_prompt
 
 
 DEFAULT_URL = "https://llmapi.paratera.com/v1"
 DEFAULT_MODEL = "Qwen3-VL-30B-A3B-Instruct"
 PROMPT_TEMPLATES = {
+    "quad": '请识别图片中符合描述的坡口加工斜面：{target}。\n'
+            '每个目标是一个独立的狭长平面，只定位坡口斜面本身，不要包含整块钢板的大平面、'
+            '相邻侧面、其他板件、接缝或阴影。考虑透视与倾斜，用四个角点贴近并包围其完整可见范围。\n'
+            '四点是同一个坡口面的四个轮廓角点，不是四个目标或四个内部点。'
+            '从图像中最上方的角点开始（同高时先左侧），沿轮廓顺时针依次返回四点；'
+            '相邻点连线以及第4点到第1点不能交叉，不重复首点。不要改成水平外接矩形的四角。\n'
+            '只输出 JSON，不添加解释：'
+            '{"coordinate_system":"normalized_1000","objects":'
+            '[{"label":"坡口面名称","quad":[[x1,y1],[x2,y2],[x3,y3],[x4,y4]]}]}。\n'
+            '原点为图像左上角，横向 x、纵向 y 均归一化到 0–1000。'
+            '每个目标必须恰好四个不同的点；无法确定可见轮廓或找不到目标时 objects 返回空数组，不要猜测。',
     "text": "{target}",
     "box": '请在图片中识别符合以下描述的所有目标：{target}。\n'
            '只输出 JSON，不添加解释：'
@@ -62,7 +74,7 @@ def build_prompt(template, target):
 
 
 def parse_targets(content, width, height, *, default_coordinates="normalized_1000"):
-    """Return named box/point prompts in aligned_bgr pixel coordinates.
+    """Return named box/point/quad prompts in aligned_bgr pixel coordinates.
 
     Accept our objects envelope and Qwen label/bbox_2d/point_2d lists.
     Never infer 0–1000 vs pixel from magnitudes; use the explicit convention.
@@ -94,10 +106,18 @@ def parse_targets(content, width, height, *, default_coordinates="normalized_100
             raise ValueError(f"目标 {i + 1} 名称必须为文本")
         box = item.get("bbox", item.get("bbox_2d", item.get("box")))
         point = item.get("point", item.get("point_2d"))
-        if (box is None) == (point is None):
-            raise ValueError(f"目标 {i + 1} 须且只能提供 bbox 或 point")
-        values = box if box is not None else point
-        if not isinstance(values, (list, tuple)) or len(values) != (4 if box is not None else 2):
+        quad = item.get("quad")
+        if sum(value is not None for value in (box, point, quad)) != 1:
+            raise ValueError(f"目标 {i + 1} 须且只能提供 bbox、point 或 quad")
+        if quad is not None:
+            if (not isinstance(quad, (list, tuple)) or len(quad) != 4
+                    or any(not isinstance(p, (list, tuple)) or len(p) != 2 for p in quad)):
+                raise ValueError(f"目标 {i + 1} quad 须为四个 [x,y] 角点")
+            values = [v for p in quad for v in p]
+        else:
+            values = box if box is not None else point
+        expected_count = 8 if quad is not None else 4 if box is not None else 2
+        if not isinstance(values, (list, tuple)) or len(values) != expected_count:
             raise ValueError(f"目标 {i + 1} 坐标数量错误")
         if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in values):
             raise ValueError(f"目标 {i + 1} 坐标必须为有限数字")
@@ -115,7 +135,13 @@ def parse_targets(content, width, height, *, default_coordinates="normalized_100
                 raise ValueError(f"目标 {i + 1} 超出 {coord} 坐标范围")
             values = [v / maximum * ((width - 1) if j % 2 == 0 else (height - 1))
                       for j, v in enumerate(values)]
-        if box is not None:
+        if quad is not None:
+            if any(not 0 <= value <= (width-1 if j % 2 == 0 else height-1) for j, value in enumerate(values)):
+                raise ValueError(f"目标 {i + 1} 四点坐标在图像外")
+            vertices = tuple((round(values[j]), round(values[j+1])) for j in range(0, 8, 2))
+            polygon_prompt(vertices, (height, width), negative_count=0)
+            targets.append({"label": label, "kind": "quad", "coordinates": vertices})
+        elif box is not None:
             result = parse_bbox({"bbox": values, "coordinate_system": "pixel"}, width, height)
             targets.append({"label": label, "kind": "box", "coordinates": result})
         else:

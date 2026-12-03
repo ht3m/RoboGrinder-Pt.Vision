@@ -4,6 +4,8 @@
 
 ## 1. Python 与基础依赖
 
+独立分享查看器直接在支持 DecompressionStream（deflate-raw）的新版 Edge 或 Chrome 中打开。完整点云使用 WebGL，查看器运行所需代码均内嵌在 HTML 文件中。
+
 本项目使用 Python 3.10+ 的语法，当前验证环境为 **Windows + 64 位 Python 3.11**。
 Mech-Eye SDK 的兼容范围还应按所安装的 SDK 版本确认，不把 SDK 支持旧 Python 理解为本项目也支持。
 首次克隆后进入包含 `lab_app.py` 的项目根目录：
@@ -16,9 +18,12 @@ python -m unittest discover -s tests -v
 ```
 
 已有 `mecheye` 环境时跳过创建步骤。`requirement.txt` 转引同一个依赖清单，不用重复安装。
+GUI 的 SAM2 路径记忆存于项目 `.lab_settings.ini`（Git 忽略），删除此文件可清除记忆；不包含密钥。
 清单提供基础依赖范围，不包含 PyTorch、SAM2 源码或任何模型权重，也不是精确版本锁文件。
-仅启动离线平台不会加载 SAM2，也不会连接相机。仓库不携带实验图片；首次使用需采集一组数据，
+仅启动离线平台不会加载 SAM2，也不会连接相机。仓库不携带实验图片；首次使用可采集一组数据，
 或把已有完整采集目录复制到 `captures/`，格式见 [数据契约](DATA_FORMAT.md)。
+也可在平台导入手机/普通图片到 `images_2d/`，测试不依赖深度的路线；无需相机 SDK 标定数据。
+照片读取新增 Pillow 依赖，用于 EXIF 方向校正；旧环境缺少时重新运行上述 requirements 安装命令。
 
 ## 2. 相机与网络（仅采集、相机参数 GUI 需要）
 
@@ -121,3 +126,32 @@ URL 可用服务根地址、`/v1` 或完整 `/chat/completions`；服务需支�
 | 平面种子没有深度/法线不稳定 | 在有有效深度的平面内部重选，避开边缘和孔洞，再调整邻域/阈值 |
 
 已验证环境与功能边界见 [当前状态](STATUS.md)。
+
+## EFORT 独立只读诊断
+
+`tools/efort_tcp.py` 使用 Windows 64 位 Python 和厂商 SDK V2.8 的
+`test/PySamples`、`libs/x64`，通过 `--sdk-dir` 指定下载目录，不复制 DLL 到仓库，
+无需新增 pip 依赖。只在显式运行命令时加载 SDK、访问控制器。
+电脑有线 IP 必须能路由到控制器，脚本先检查 SDK 端口 8100，再连接读取。
+EFORT SDK 自身可能在 Python 可执行文件目录创建 `log4cpp.conf` 和日志。
+本机 SDK 280 与实机 OB 274 版本检查及 TCP 读取已通过，详见 STATUS.md。
+此次控制器 ETH3 为 `192.168.6.12/24`，电脑有线网卡添加临时地址 `192.168.6.100/24`
+（ActiveStore，重启后需重新确认），保留原地址且未添加网关。其他设备应按实际地址配置。
+
+`hand_eye_app.py` 复用上述 EFORT SDK 及已有 MechEyeAPI、PySide6、NumPy、OpenCV，无新增依赖。
+需同时保证相机与机器人网络可达，并断开占用相机的 Viewer/其他采集程序。
+默认 SDK 路径由 `project_paths.EFORT_SDK` 定位，可在界面或 `--sdk-dir` 中覆盖。
+此界面仅在“开始连续采集”后加载并连接 SDK；不会自动修改网卡、更新控制器或使能机械臂。
+
+## 离线手眼计算界面
+
+`hand_eye_calibration_app.py` 使用 NumPy、SciPy、PySide6 与 Matplotlib（已加入 requirements.txt）。
+计算和绘图无需 Mech-Eye/EFORT 连接，不调用在线服务。Matplotlib 缺失时，在同一环境执行
+`python -m pip install "matplotlib>=3.7,<4"`。默认单位与 ABC 约定及其限制见 USAGE.md。
+
+## 完整采集 GUI
+
+`camera_app.py` 默认使用已有 PySide6/PyVista/PyVistaQt，未增加依赖。三维渲染组件在首次打开三维页签时加载。
+选择手眼结果并启用机器人快照后，点击开始才加载 EFORT SDK。相机/机器人 SDK 全生命周期在同一工作线程。
+相机参数沿用当前组，程序只明确设置点云输出 mm；参数管理仍使用 parameter_app.py。
+原命令行调参/按键预览增加 `--legacy`，如 `python camera_app.py --legacy --list-groups --no-preview`。
