@@ -1,11 +1,9 @@
-# CameraTest：采集与离线算法实验
+# CameraTest：采集、标定与离线视觉实验
 
-用于 Mech-Eye PRO M 的采集/参数管理，以及基于已保存 RGB-D 数据的算法试验。
-支持人工点/框 + SAM2、种子平面生长、VLM 问答/定位 + SAM2 三条路线。
-人工 SAM2 也可顺序点击多边形，自动生成外接框与可开关、可调参的背景负点。
-VLM 的“坡口识别 + 四个角点”模式可自动定位坡口四边形，显示/修正轮廓后接续 SAM2。
+用于 Mech-Eye PRO M 的采集、参数管理、两点测距、眼在手上配对与离线标定，以及基于已保存 RGB-D / 纯 2D 数据的算法试验。
+离线平台支持人工点/框/多边形 + SAM2、种子平面生长、VLM 问答/框/点/四点 + SAM2，以及针对固定 D 形样件的局部点云–CAD 配准诊断。
 支持导入手机等纯 2D 照片，测试人工 SAM2、VLM 和 VLM → SAM2；无深度时禁用平面生长。
-这是可持续修改的实验代码；当前不包含机械臂控制、实时采集推理或模型训练。
+这是可持续修改的实验代码；当前不包含机械臂自动运动控制、打磨路径规划、实时采集推理或模型训练。
 
 ## 首次使用
 
@@ -47,35 +45,43 @@ For English users: run `python lab_app.py`, then select **English** under **语�
 
 ```text
 CameraTest/
-├── lab_app.py / camera_app.py / parameter_app.py   # 薄启动入口
+├── lab_app.py / camera_app.py / parameter_app.py   # 离线实验、主采集、参数管理薄入口
+├── measurement_app.py / board_test.py              # 两点测距与独立标定板识别薄入口
+├── hand_eye_app.py / hand_eye_calibration_app.py   # 手眼配对采集与离线求解薄入口
 ├── compare_results.py                            # 两份 mask 结果对比
 ├── project_paths.py                              # 项目根路径，统一定位数据和 .env
 ├── camera/                                       # 相机 SDK 与采集
-│   ├── capture.py                                # 拍照、标定、参数快照、保存
-│   ├── parameters.py                             # 参数组读写与保护
-│   └── preview.py                                # 采集窗口/快捷键
+│   ├── capture.py / collection.py                # 拍照、标定、法线/MRAW、设备线程缓存
+│   ├── parameters.py / preview.py                # 参数组读写保护、--legacy 旧预览
+│   └── board_test.py / hand_eye.py / measurement.py
+├── robot/ / tools/                               # EFORT 只读 TCP 访问与诊断 CLI
+│   ├── robot/efort.py
+│   └── tools/efort_tcp.py
 ├── pipelines/                                    # 改算法主要看这里
-│   ├── sam2.py                                   # 本地模型扫描与点/框分割
-│   ├── plane.py                                  # 种子平面生长
-│   └── vlm.py                                    # VLM 请求、Prompt 模板、框/点解析
+│   ├── sam2.py / polygon_prompt.py               # 本地模型扫描、点/框/多边形提示与分割
+│   ├── plane.py / point_distance.py              # 种子平面生长、原始点三维距离
+│   ├── vlm.py                                    # VLM 请求、Prompt 模板、框/点/四点解析
+│   ├── bevel_model.py / cad_registration.py      # 固定 D 形样件解析几何与局部配准诊断
+│   └── hand_eye_calibration.py                   # 眼在手上固定点求解与独立验证
 ├── data_io/
-│   ├── samples.py                                # 读取/校验样本、mask 对应三维点
-│   ├── images.py                                 # 纯 2D 图片导入、EXIF 方向与 BGR 读取
-│   └── results.py                                # 保存实验、比较 mask
+│   ├── samples.py / images.py / results.py       # 相机样本 v1、纯 2D、实验结果 v1/v2
+│   ├── hand_eye.py / hand_eye_calibration.py     # 手眼配对与求解报告读写
+│   └── measurement.py / robot_context.py         # 精度测距批次与曝光机器人快照校验
 ├── ui/
-│   ├── lab.py                                    # 测试平台、路线接入
-│   ├── vlm_panel.py                              # VLM 控件与交互
-│   ├── parameters.py / parameter_labels.py        # 相机参数 GUI、中英文说明
+│   ├── lab.py / cad_panel.py / cad_views.py      # 离线平台、CAD 配准诊断界面与视图
+│   ├── vlm_panel.py / language.py / lab_strings.py
+│   ├── collection.py / parameters.py / parameter_labels.py
+│   ├── measurement.py / hand_eye.py / hand_eye_calibration.py
 │   └── views.py / controls.py                    # 图像/点云显示、滚轮保护
 ├── captures/                                     # 原始实验输入
 ├── images_2d/                                    # 导入的手机/普通图片，保留原文件
 ├── results/                                      # 每次实验结果，按样本和时间保存
-├── reports/                                      # 调查记录（如参数组对比）
+├── reports/                                      # 调查记录与样件面标签配置
 ├── tests/
 │   ├── unit/                                     # 离线单元测试
 │   ├── gui/                                      # GUI 流程测试
 │   └── live/                                     # 显式运行的真实 API 联调
-└── docs/                                         # 使用说明、开发指南、数据格式
+└── docs/                                         # 使用说明、开发指南、数据格式、状态台账
 ```
 
 ## 测试与调试
@@ -117,12 +123,3 @@ VS Code 可在“运行和调试”中选择 **离线算法平台 / 相机采集
 `.env`、权重、`captures/`、`images_2d/`、`results/`、设备调查 JSON 和缓存被 `.gitignore` 排除。
 提交代码时同步相关文档；算法结果留在本地，按需单独分享。
 第三方 SDK、SAM2 代码和权重遵循各自许可，本仓库不重新分发它们。
-
-
-光照条件：光照均匀，不能有强烈的光源导致反光，工件表面照亮即可。光照稳定下，相机调一个合适的参数即可。
-
-拍摄角度：尽量正对工件，可能会拍不到坡口根部边缘。
-
-拍摄距离：标称之外，1000~1300精度也可以，2000之后平面仍然能拍摄到，极限是5000，但是越远，平面的波动越剧烈。
-
-识别：目前表现最好的是VLM点+SAM，VLM框也可以但是对于只拍到局部的工件以及倾斜的表现不好，平面法线算法也可以用。 预计第一条路线就是VLM点+SAM+点云对准。

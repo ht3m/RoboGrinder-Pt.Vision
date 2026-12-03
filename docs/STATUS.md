@@ -1,6 +1,6 @@
 # 当前状态与交接记录
 
-更新日期：2026-11-06。记录已实现内容和验证范围，不将待办视为承诺。
+更新日期：2026-12-03。记录已实现内容和验证范围，不将待办视为承诺。
 
 ## 已实现
 
@@ -44,8 +44,18 @@
 | 实验输出 | mask/overlay/元数据、独立 VLM 文本/JSON、同一样本 mask IoU 对比 | `data_io/results.py` |
 | 防误调 | 右侧控件滚轮转为滚动面板、恢复默认值、恢复 VLM 原始坐标 | `ui/controls.py` |
 | 测试平台双语 | 左上角中文/English 即时切换并记忆；保留实验状态、自定义 Prompt 与模型回复，提供英文默认 VLM 模板 | `ui/language.py`、`ui/lab_strings.py` |
+| 两点测距与批次保存 | 单次采集、原始索引点选测距、`accuracy_capture` 批次保存与离线读取 | `measurement_app.py`、`pipelines/point_distance.py`、`ui/measurement.py` |
+| 手眼配对采集 | 独立标定板首点识别，以及相机板首点与 EFORT 只读 TCP 配对采集 | `board_test.py`、`hand_eye_app.py`、`robot/efort.py` |
+| 离线手眼求解 | 眼在手上固定点外参求解、随机拆分、独立验证集残差与报表导出 | `hand_eye_calibration_app.py`、`pipelines/hand_eye_calibration.py` |
+| D 形样件 CAD 配准 | 针对固定 D 形样件的 8 阶段粗/精配准、面分类与实测截面诊断 | `pipelines/bevel_model.py`、`pipelines/cad_registration.py`、`ui/cad_panel.py` |
 
 ## 已做验证
+
+- 2026-12-03：项目接手离线核查：
+  - `E:\Anaconda\envs\mecheye\python.exe -m unittest discover -s tests -v` **99/99 项离线单元测试全部通过**（6.713 s，含 `test_cad_registration.py` 5 项）。
+  - 离屏 GUI 冒烟（`QT_QPA_PLATFORM=offscreen`）：`tests/gui/smoke_image_gui.py`（纯合成输入）与 `tests/gui/smoke_cad_gui.py`（真实样本 `captures/20261106_121628` 与 `results/cad_validation_mask_121628.png`，`SAM |d| P50/P95: 0.33/1.39 mm`、分面 `120,335 / 215,422 / 20,203`，仅为局部拟合诊断而非绝对加工精度）通过。
+  - 只读加载 `captures/20261106_121628`（1920×1200、有效深度与法线覆盖率 90.64%），核对 `masked_aligned_points` 与 `xyz_aligned_mm` 原始像素索引误差为 `0.0 mm`。
+  - 核对 `Models/moxing.igs` 与 `Models/样件/moxing(1).igs` SHA256 均匹配代码绑定哈希；`scan_sam2_models` 成功配对 4 组本地 SAM2.1 模型（未加载权重前向推理）。本次未连接相机/机器人，未调用在线 API，未打开 RoboDK `.rdk` 仿真文件。
 
 - 2026-11-08：通过 lab_app.py 离线 GUI 扫描原始 captures 中 65 个完整工件样本，打开最新的 20261106_131634 后通过目录按钮切换到 20261106_100307；验证二维、深度和法线尺寸，以及掩码返回的 XYZ 与像素索引对应。
 
